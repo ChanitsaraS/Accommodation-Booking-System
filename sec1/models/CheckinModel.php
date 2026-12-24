@@ -1,9 +1,4 @@
 <?php
-/**
- * CheckinModel — หน้าเช็กอินของโรงแรม (ตาราง checkinlog)
- * เก็บเฉพาะ "เหตุการณ์" ตอนมีคนเข้า/ออก ไม่ต้องอัปเดตรายชื่อทุกวัน
- * สถานะล่าสุดของคนในการจอง = แถวล่าสุดของ (member_id, slot_date_id) ถ้าไม่มี = ยังไม่มา
- */
 class CheckinModel {
 
     public static function getHotels(): array {
@@ -14,7 +9,6 @@ class CheckinModel {
         return $rows;
     }
 
-    /** วันที่มีคนเข้า/ออกที่โรงแรมนี้ (ไว้เป็นปุ่มลัดเลือกวัน) */
     public static function activeDates(int $accId): array {
         $conn = sec1_db();
         $rows = HousingModel::getBookings($conn, ['acc_id' => $accId]);
@@ -41,9 +35,7 @@ class CheckinModel {
         return $out;
     }
 
-    /**
-     * การจองของโรงแรมที่เกี่ยวกับวัน D (เข้า/พักอยู่/ออกวันนั้น) พร้อมรายชื่อและสถานะ
-     */
+ 
     public static function day(int $accId, string $date): array {
         $conn = sec1_db();
         $bookings = array_values(array_filter(
@@ -62,7 +54,7 @@ class CheckinModel {
                 $log = $status[$sid][(int)$m['id']] ?? null;
                 $tonight = HousingModel::stays($m, $b, $date);       // คืนนี้นอนที่นี่
                 $lastNight = HousingModel::stays($m, $b, $prev);     // เมื่อคืนนอนที่นี่
-                // คนที่เคยเช็กอินการจองนี้ แสดงต่อจนกว่าจะเช็กเอาต์ (เช่น ถูกเปลี่ยนตัวออกแล้วแต่ยังอยู่)
+                // คนที่เคยเช็กอินการจองนี้ แสดงต่อจนกว่าจะเช็กเอาต์ 
                 if (!$tonight && !$lastNight && !($log && $log['checkin_status'] === 'checkIn')) continue;
 
                 $cur = $log['checkin_status'] ?? null;
@@ -84,11 +76,7 @@ class CheckinModel {
         return $bookings;
     }
 
-    /**
-     * บันทึกเข้า/ออกหลายคนพร้อมกัน
-     * - เช็กอิน: ข้ามคนที่เช็กอินการจองนี้อยู่แล้ว / ถ้ายังค้างเช็กอินที่การจองอื่น (ย้ายโรงแรม) จะเช็กเอาต์ที่เดิมให้อัตโนมัติ
-     * - เช็กเอาต์: เฉพาะคนที่สถานะล่าสุดในการจองนี้เป็น checkIn
-     */
+
     public static function record(int $slotDateId, array $memberIds, string $status): array {
         if (!in_array($status, ['checkIn', 'checkOut'], true)) return [false, 'Invalid status'];
         $memberIds = array_values(array_unique(array_filter(array_map('intval', $memberIds))));
