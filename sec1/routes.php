@@ -10,7 +10,7 @@ $controllers = array(
 );
 
 // action ที่แก้ข้อมูล ต้องส่งแบบ POST
-$post_only = ['save', 'delete', 'sync', 'record'];  // teamstay/save ใช้ชื่อ save เช่นกัน
+$post_only = ['save', 'delete', 'sync', 'record']; 
 
 function call($controller, $action)
 {
