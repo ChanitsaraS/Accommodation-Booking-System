@@ -1,10 +1,7 @@
-<?php 
-// $servername = "localhost";
-// $username = "root";
-// $password  = "";
-// $dbname = "housinghub";
-$username = "";
-$password  = "";
+<?php
+$servername = "localhost";
+$username = "root";
+$password = "";
 $dbname = "db26_080_project12";
 
 $conn = new mysqli($servername, $username, $password, $dbname);
@@ -12,6 +9,4 @@ $conn = new mysqli($servername, $username, $password, $dbname);
 if ($conn->connect_error) {
     die("Connection failed: " . $conn->connect_error);
 }
-
-
 ?>
