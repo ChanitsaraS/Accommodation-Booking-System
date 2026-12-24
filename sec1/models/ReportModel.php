@@ -1,11 +1,6 @@
 <?php
-/**
- * ReportModel — หน้า Home ของ sec1: ที่พักคงเหลือรายโซน + รายโรงแรม ของคืนที่เลือก
- * นับเป็น "คน/คืน" เทียบ accommodation.capacity (รวม buffer)
- */
-class ReportModel {
 
-    /** @param string|null $date คืนที่จะดู (Y-m-d) · null = คืนที่มีคนพักมากที่สุด */
+class ReportModel {
     public static function build(?string $date = null): array {
         $conn = sec1_db();
         $hotels = $conn->query("SELECT a.id, a.name, a.capacity, a.zone_id, z.name AS zone_name
@@ -21,7 +16,6 @@ class ReportModel {
         )->fetch_all(MYSQLI_ASSOC);
         $conn->close();
 
-        // คนต่อคืน รายโรงแรม และรวมทั้งหมด
         $perHotel = []; $all = [];
         foreach ($rows as $b) {
             foreach (HousingModel::nights($b['checkin_date'], $b['real_end']) as $n) {
