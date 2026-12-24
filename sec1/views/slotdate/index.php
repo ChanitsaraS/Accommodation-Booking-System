@@ -1,5 +1,4 @@
 <?php
-// SlotDate: รายชื่อที่ทีมส่งมาของแต่ละการจอง + ลิงก์ไปหน้าเช็กอิน
 // เตือนเฉพาะที่เป็นปัญหา: คนไม่มีที่พัก (กล่องแดง) และรายชื่อเกินจำนวนที่จอง (ป้ายแดงในการ์ด)
 $keep = '<input type="hidden" name="zone" value="' . (int)$zone_id . '"><input type="hidden" name="country" value="' . (int)$country_id . '"><input type="hidden" name="acc" value="' . (int)$acc_id . '">';
 ?>
