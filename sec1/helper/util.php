@@ -1,5 +1,4 @@
 <?php
-// ตัวช่วยที่ทุกหน้าใน sec1 ใช้ร่วมกัน
 
 if (!function_exists('h')) {
     function h($v): string {
@@ -26,7 +25,7 @@ function sec1_redirect(string $url, bool $ok, string $msg): void {
     exit;
 }
 
-/** แสดงกล่องข้อความแจ้งผล (อ่านจาก ?ok=&msg=) */
+/** แสดงกล่องข้อความแจ้งผล */
 function sec1_flash(): void {
     $msg = $_GET['msg'] ?? '';
     if ($msg === '') return;
@@ -71,7 +70,7 @@ function sec1_hold_end(array $row): string {
     return ($ext !== null && $ext !== '' && (string)$ext > $out) ? (string)$ext : $out;
 }
 
-/** แสดงวันที่สั้น ๆ เช่น 15 ก.ย. */
+/** แสดงวันที่สั้น ๆ */
 function sec1_short_date($d): string {
     if (!$d) return '-';
     $m = ['', 'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
