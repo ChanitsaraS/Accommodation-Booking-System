@@ -27,7 +27,7 @@ class requestFormController {
         sec1_redirect($this->back() . '&type=' . urlencode($_POST['type_filter'] ?? ''), $ok, $msg);
     }
 
-    // รายชื่อสมาชิกของทีม (JSON) — index.php เรียกก่อนพิมพ์ HTML
+    
     public function members() {
         header('Content-Type: application/json; charset=utf-8');
         echo json_encode(requestForm::getMembers((int)($_GET['country_id'] ?? 0), (int)($_GET['sport_id'] ?? 0)), JSON_UNESCAPED_UNICODE);
