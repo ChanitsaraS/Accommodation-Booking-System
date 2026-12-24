@@ -124,7 +124,6 @@ $hidden = function ($b) use ($acc_id, $date) {
 
 <script>
     if (window.history.replaceState) window.history.replaceState(null, null, window.location.href);
-    // ปุ่ม "ทั้งทีม": ติ๊กเฉพาะคนในกลุ่มนั้นก่อนส่ง
     function checkGroup(form, group) {
         form.querySelectorAll('input[name="member_ids[]"]').forEach(cb => { cb.checked = cb.getAttribute('data-group') === group; });
     }
