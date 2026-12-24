@@ -1,5 +1,3 @@
-# Accommodation-Booking-System
-Relational database design and SQL implementation for an accommodation booking system, featuring ER diagram, normalized schema.
 # Accommodation Booking System (Database Project)
 
 A relational database design and PHP web application for managing **Asian Games accommodation booking**, team stays, room check-ins, and slot-date scheduling. Built as part of a Database Systems course project.
