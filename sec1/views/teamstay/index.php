@@ -94,7 +94,6 @@ $booking = $data['booking'];
                         <tbody id="list">
                         <?php foreach ($data['members'] as $m):
                             $id = (int)$m['id'];
-                            // ค่าเริ่มต้น: ขยายช่วงเดิมของคนนี้ให้ครอบการจองนี้ด้วย (ทีมพักหลายโรงแรมต่อกันได้)
                             $in = min($m['date_in'] ?? $booking['checkin_date'], $booking['checkin_date']);
                             $out = max($m['date_out'] ?? $booking['real_end'], $booking['real_end']);
                             if ($m['here']) { $in = $m['date_in'] ?? $in; $out = $m['date_out'] ?? $out; }
@@ -155,7 +154,6 @@ $booking = $data['booking'];
     function removeRow(id) {
         const r = document.getElementById('row-' + id);
         r.style.display = 'none';
-        // เดิมพักที่นี่ → บันทึกเป็น "ไม่พัก" / เพิ่งกดเพิ่ม → แค่ยกเลิก
         r.querySelector('.mode').value = r.dataset.here === '1' ? 'none' : '';
         refresh();
     }
@@ -167,7 +165,7 @@ $booking = $data['booking'];
         const res = document.getElementById('results');
         if (!box || !res) return;
         const q = box.value.trim().toLowerCase();
-        // กรองตารางรายชื่อที่อยู่แล้ว (ซ่อนด้วย class ไม่แตะ style.display ที่ใช้นับคนพัก)
+        // กรองตารางรายชื่อที่อยู่แล้ว 
         let listed = 0;
         rows().filter(shown).forEach(r => {
             const ok = !q || r.dataset.search.includes(q);
