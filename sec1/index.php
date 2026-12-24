@@ -1,5 +1,5 @@
 <?php
-ob_start(); // ให้ redirect หลังบันทึกฟอร์มทำงานได้
+ob_start(); 
 
 $controller = $_POST["controller"] ?? ($_GET["controller"] ?? "");
 $action     = $_POST["action"] ?? ($_GET["action"] ?? "");
@@ -8,7 +8,6 @@ if ($controller == "" || $action == "") {
     $action = 'home';
 }
 
-// JSON สำหรับ dropdown สมาชิกในฟอร์มคำร้อง (ต้องตอบก่อนพิมพ์ HTML)
 if ($controller === 'requestForm' && $action === 'members') {
     ob_end_clean();
     require("routes.php");
