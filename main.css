@@ -1,0 +1,12 @@
+:root {
+  --primary-color: #0045CF;
+  --green-color: #00DA24;
+}
+
+
+.bg-primary {
+  background-color: var(--primary-color);
+}
+.bg-green {
+  background-color: var(--green-color);
+}
