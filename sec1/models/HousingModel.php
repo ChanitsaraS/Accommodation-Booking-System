@@ -1,23 +1,10 @@
 <?php
-/**
- * HousingModel — การเข้าพักจริง (ไฟล์เดียวกันทั้ง sec1 และ sec4 — แก้ที่หนึ่งให้คัดลอกไปอีกที่ด้วย)
- *
- * ใครพักการจองไหน คำนวณจากข้อมูลที่มีอยู่ ไม่ต้องกรอกรายวัน:
- *   คน X อยู่ในการจอง B คืน D ถ้า
- *     - X อยู่ทีมเดียวกับ slot ของ B (members.team_id = slot.team_id)
- *     - X ลงแข่งประเภทของ B (ดู competitionat ถ้ามี / ไม่มีให้ดูเพศตามชื่อประเภท) — สต๊าฟ/official อยู่ได้ทุกการจองของทีม
- *     - D อยู่ในช่วงของ X (date_in ถึงก่อน date_out) และในช่วงของ B (checkin ถึงก่อนวันออกจริง)
- *   วันออกจริงของการจอง = checkout_date ถ้าตกรอบ, ไม่งั้น = วันล็อกถึง (extend_to_date)
- */
 class HousingModel {
 
     const REAL_END_SQL = "IF(s.match_status = 'lose', sd.checkout_date,
                              GREATEST(sd.checkout_date, COALESCE(lh.extend_to_date, sd.checkout_date)))";
     const HOLD_END_SQL = "GREATEST(sd.checkout_date, COALESCE(lh.extend_to_date, sd.checkout_date))";
 
-    // ------------------------------------------------------------------
-    // ตัวช่วย (ไม่พึ่งไฟล์ helper ของ sec ใด ๆ)
-    // ------------------------------------------------------------------
 
     public static function db(): mysqli {
         require("../connection_connect.php");
@@ -25,8 +12,6 @@ class HousingModel {
         $conn->set_charset('utf8mb4');
         return $conn;
     }
-
-    /** รายการคืน [from, toExclusive) */
     public static function nights(?string $from, ?string $toEx): array {
         if (!$from || !$toEx) return [];
         $out = [];
@@ -41,11 +26,7 @@ class HousingModel {
         return (new DateTimeImmutable($date))->modify(($n >= 0 ? '+' : '') . $n . ' day')->format('Y-m-d');
     }
 
-    // ------------------------------------------------------------------
-    // กฎว่าใครอยู่การจองไหน
-    // ------------------------------------------------------------------
-
-    /** เพศจากชื่อประเภท: female / male / null (ไม่จำกัด เช่น mixed) */
+ 
     public static function categoryGender(string $name): ?string {
         $n = strtolower($name);
         if (str_contains($n, 'mixed')) return null;
@@ -54,9 +35,8 @@ class HousingModel {
         return null;
     }
 
-    /** สมาชิกคนนี้เป็นของการจองนี้ไหม (ไม่ดูวันที่) */
+    
     public static function eligible(array $m, array $b): bool {
-        // คนที่ถูกเปลี่ยนตัวออกยังนับจนถึงวันกลับของตัวเอง (ตอนปรับคำร้อง ระบบตั้ง date_out = วันที่คนใหม่มาถึง)
         if ((int)$m['team_id'] !== (int)$b['team_id']) return false;
         if (($m['type'] ?? 'athlete') !== 'athlete') return true;
         if (!empty($m['categories'])) return in_array((int)$b['category_id'], $m['categories'], true);
@@ -64,31 +44,20 @@ class HousingModel {
         return $g === null || $g === $m['gender'];
     }
 
-    /**
-     * คืน D คนนี้นอนที่การจอง B ไหม
-     *   - ถ้าคนนี้ถูก "ปักหมุด" ไว้กับการจองหนึ่ง (members.stay_slot_date_id) และคืน D อยู่ในช่วงการจองนั้น
-     *     → นับเฉพาะการจองที่ปักหมุด (แอดมิน/ทีมเลือกโรงแรมให้แล้ว)
-     *   - ไม่งั้น → ใช้กฎปกติ (ทีมเดียวกัน + ประเภทที่แข่ง + อยู่ในช่วงการจอง)
-     */
     public static function stays(array $m, array $b, string $night): bool {
         if (!self::presentOn($m, $night)) return false;
         $pin = (int)($m['stay_slot_date_id'] ?? 0);
         if ($pin && !empty($m['pin_in']) && $m['pin_in'] <= $night && $night < $m['pin_end']) {
             return $pin === (int)$b['slot_date_id'];
         }
-        // การจองแยก (คนที่มาเพิ่ม/อยู่ต่อ) นับเฉพาะคนที่ปักหมุดไว้กับการจองนั้น ไม่นับทั้งทีม
         if (!empty($b['addon'])) return false;
         return self::eligible($m, $b) && $b['checkin_date'] <= $night && $night < $b['real_end'];
     }
 
-    /** คืน D คนนี้อยู่ไหม (ตามวันมา-กลับของตัวเอง) */
     public static function presentOn(array $m, string $night): bool {
         return $m['date_in'] !== null && $m['date_out'] !== null && $m['date_in'] <= $night && $night < $m['date_out'];
     }
 
-    // ------------------------------------------------------------------
-    // โหลดข้อมูล
-    // ------------------------------------------------------------------
 
     private static function bookingSelect(): string {
         return "SELECT sd.id AS slot_date_id, sd.checkin_date, sd.checkout_date,
@@ -114,7 +83,6 @@ class HousingModel {
                 INNER JOIN sports sp ON sp.id = sc.sport_id";
     }
 
-    /** การจองที่มีทีมแล้ว (กรองได้ตามโซน / โรงแรม / ทีม) */
     public static function getBookings(mysqli $conn, array $f = []): array {
         $where = []; $types = ''; $params = [];
         foreach (['zone_id' => 'a.zone_id', 'acc_id' => 'a.id', 'team_id' => 's.team_id', 'country_id' => 'c.id', 'slot_date_id' => 'sd.id'] as $k => $col) {
@@ -130,7 +98,6 @@ class HousingModel {
         return $rows;
     }
 
-    /** สมาชิกของทีม (หลายทีม) พร้อมประเภทที่ลงแข่ง */
     public static function getMembers(mysqli $conn, array $teamIds): array {
         $teamIds = array_values(array_unique(array_filter(array_map('intval', $teamIds))));
         if (!$teamIds) return [];
@@ -161,9 +128,6 @@ class HousingModel {
         return $members;
     }
 
-    /**
-     * รายชื่อของการจอง: ['confirmed' => คนที่มีวันและช่วงทับการจอง, 'unconfirmed' => ยังไม่มีวัน, 'max' => สูงสุดต่อคืน]
-     */
     public static function roster(array $b, array $members): array {
         $nights = self::nights($b['checkin_date'], $b['real_end']);
         $confirmed = []; $unconfirmed = []; $count = array_fill_keys($nights, 0);
@@ -180,12 +144,6 @@ class HousingModel {
         $maxDate = $max ? array_search($max, $count, true) : null;
         return ['confirmed' => $confirmed, 'unconfirmed' => $unconfirmed, 'max' => $max, 'max_date' => $maxDate];
     }
-
-    // ------------------------------------------------------------------
-    // ความจุ
-    // ------------------------------------------------------------------
-
-    /** ที่ว่างต่ำสุด (คน) ของโรงแรมในช่วง [from, toEx) ไม่นับการจอง $exclude */
     public static function minFree(mysqli $conn, int $accId, string $from, string $toEx, ?int $exclude = null): array {
         $st = $conn->prepare("SELECT capacity FROM accommodation WHERE id = ? FOR UPDATE");
         $st->bind_param('i', $accId);
@@ -214,7 +172,6 @@ class HousingModel {
         return [$worst, $date, $cap];
     }
 
-    /** ตั้งจำนวนคนของการจอง (เพิ่มต้องผ่านความจุ ถ้าไม่พอจะดึงจาก buffer โรงแรมเดียวกัน) */
     public static function setPeople(mysqli $conn, array $b, int $newPeople): string {
         $old = (int)$b['people'];
         if ($newPeople === $old) return 'The booking already matches the guest list';
@@ -224,9 +181,8 @@ class HousingModel {
         if ($newPeople > $old) {
             $need = $newPeople - $old;
             [$free, $date] = self::minFree($conn, (int)$b['acc_id'], $b['checkin_date'], $b['hold_end'], (int)$b['slot_date_id']);
-            $free -= $old; // ที่ว่างหลังนับการจองนี้แบบเดิมแล้ว
+            $free -= $old; 
             if ($need > $free) {
-                // ลองดึงจาก buffer ของโรงแรมเดียวกันที่ครอบคลุมช่วงเดียวกัน
                 $short = $need - max(0, $free);
                 $st = $conn->prepare(
                     "SELECT sd.id, sd.realquantity_person AS people FROM slotdate sd
@@ -260,7 +216,6 @@ class HousingModel {
             }
         }
 
-        // จำนวนคนเปลี่ยน → ห้องต้องให้โรงแรมยืนยันใหม่
         $st = $conn->prepare("UPDATE slotdate SET realquantity_person = ?, realquantity_room = 0 WHERE id = ?");
         $st->bind_param('ii', $newPeople, $b['slot_date_id']);
         $st->execute(); $st->close();
@@ -271,9 +226,7 @@ class HousingModel {
         return sprintf('%s: %d → %d people%s (waiting for the accommodation to reconfirm rooms)', $b['acc_name'], $old, $newPeople, $note);
     }
 
-    // ------------------------------------------------------------------
-    // หน้า SlotDate
-    // ------------------------------------------------------------------
+    /**หน้า SlotDate */
 
     /** การจองทั้งหมด + รายชื่อ + สถานะ */
     public static function overview(array $filters): array {
@@ -296,10 +249,7 @@ class HousingModel {
         return $bookings;
     }
 
-    /**
-     * คนที่ยืนยันวันแล้วแต่มีคืนที่ไม่มีการจองไหนรองรับ (คนตกหล่น)
-     * kind = 'waiting' ถ้าทีมยังแข่งอยู่ (รอ slot รอบถัดไป), 'missing' ถ้าไม่มีที่พักจริง
-     */
+
     public static function uncovered(array $filters): array {
         $conn = self::db();
         $bookings = self::getBookings($conn, array_intersect_key($filters, ['country_id' => 1, 'team_id' => 1]));
@@ -314,7 +264,7 @@ class HousingModel {
         foreach ($members as $m) {
             if ($m['status'] === 'swap' || $m['date_in'] === null || $m['date_out'] === null) continue;
             $mine = array_filter($byTeam[(int)$m['team_id']] ?? [], fn($b) => self::eligible($m, $b));
-            if (!$mine) continue; // ประเภทนี้ยังไม่มีการจองเลย
+            if (!$mine) continue; 
             $alive = false;
             foreach ($mine as $b) if ($b['match_status'] !== 'lose') $alive = true;
             $missing = [];
@@ -331,7 +281,6 @@ class HousingModel {
         return $out;
     }
 
-    /** ปรับจำนวนคนของการจองให้เท่ากับรายชื่อจริง (สูงสุดต่อคืน) */
     public static function syncBooking(int $slotDateId): array {
         $conn = self::db();
         try {
@@ -351,11 +300,6 @@ class HousingModel {
             return [false, $e->getMessage()];
         }
     }
-
-    /**
-     * ตัวช่วยเดโม: ตั้งวันมา-กลับให้สมาชิกที่ยังไม่มีวัน (ปกติทีมยืนยันเองที่หน้า Members ของ sec3)
-     * date_in = วันเช็กอินแรกของการจองประเภทนี้, date_out = วันออกจริงสุดท้าย
-     */
     public static function fillTeamDates(int $slotDateId): array {
         $conn = self::db();
         try {
@@ -383,11 +327,6 @@ class HousingModel {
         }
     }
 
-    // ------------------------------------------------------------------
-    // ใช้ตอนปรับที่พักตามคำร้อง
-    // ------------------------------------------------------------------
-
-    /** เพิ่มจำนวนคนของทุกการจองของทีมที่รายชื่อเกินจำนวนที่จองไว้ (ไม่ลด) */
     public static function growTeamBookings(mysqli $conn, int $teamId): array {
         $notes = [];
         $bookings = self::getBookings($conn, ['team_id' => $teamId]);
@@ -399,11 +338,9 @@ class HousingModel {
         return $notes;
     }
 
-    /** การจองหลักล่าสุดของประเภทที่คนนี้แข่ง (ไม่นับการจองต่อท้าย) หรือ null */
     public static function lastBase(mysqli $conn, array $member): ?array {
         $bookings = array_values(array_filter(self::getBookings($conn, ['team_id' => $member['team_id']]), fn($b) => empty($b['addon']) && self::eligible($member, $b)));
         if (!$bookings) return null;
-        // การจองหลักของแต่ละ slot = ตัวที่เช็กอินแรกสุด (ตัวอื่นของ slot เดียวกันคือการจองต่อท้าย)
         $base = [];
         foreach ($bookings as $b) {
             $sid = (int)$b['slot_id'];
@@ -412,8 +349,6 @@ class HousingModel {
         usort($base, fn($x, $y) => strcmp($x['checkin_date'], $y['checkin_date']));
         return end($base);
     }
-
-    /** การจองต่อท้ายของ slot นี้ที่โรงแรมนี้ เริ่มวัน $start (ถ้ามี) */
     private static function findExtension(mysqli $conn, int $slotId, int $accId, string $start, bool $lock = false): ?array {
         $st = $conn->prepare("SELECT id, checkout_date, realquantity_person AS people FROM slotdate
                               WHERE slot_id = ? AND accommodation_id = ? AND checkin_date = ?" . ($lock ? " FOR UPDATE" : ""));
@@ -423,11 +358,6 @@ class HousingModel {
         $st->close();
         return $row ?: null;
     }
-
-    /**
-     * การจองหลักของทีม (ประเภทที่คนนี้แข่ง) ที่ใช้ผูก slot ให้การจองแยกของคนนี้
-     * ครอบวัน $from → ล่าสุดที่เริ่มก่อน $from → อันแรกสุด · ไม่มีเลย = null
-     */
     private static function baseFor(mysqli $conn, array $m, string $from): ?array {
         $base = [];
         foreach (self::getBookings($conn, ['team_id' => $m['team_id']]) as $b) {
@@ -444,11 +374,6 @@ class HousingModel {
         }
         return $pick ?? $base[0];
     }
-
-    /**
-     * คืนท้ายช่วง (ติดกันจนถึงวันกลับ) ที่คนนี้ยังไม่มีการจองไหนรองรับ → [วันแรก, วันกลับ] หรือ null
-     * ใช้กับขออยู่ต่อ: จองให้เฉพาะคืนที่ยังไม่มีที่พัก
-     */
     public static function missingTail(mysqli $conn, array $m): ?array {
         if (empty($m['date_in']) || empty($m['date_out'])) return null;
         $bookings = self::getBookings($conn, ['team_id' => $m['team_id']]);
@@ -462,11 +387,6 @@ class HousingModel {
         }
         return $start ? [$start, $m['date_out']] : null;
     }
-
-    /**
-     * จัดคนนี้ให้พักที่โรงแรม $accId ช่วง $in → $out (การจองแยกของ slot ทีม แล้วปักหมุดคนนี้ไว้)
-     * ถ้ามีการจองแยกของทีมที่โรงแรมนี้เริ่มวันเดียวกันอยู่แล้ว = +1 คน
-     */
     public static function houseMember(mysqli $conn, array $m, int $accId, string $in, string $out, int $selfPay): string {
         if ($out <= $in) return 'Invalid date range; nothing was booked';
         $st = $conn->prepare("SELECT a.name, a.zone_id, z.name AS zone_name FROM accommodation a INNER JOIN zone z ON z.id = a.zone_id WHERE a.id = ?");
@@ -477,7 +397,6 @@ class HousingModel {
         if (!$acc) throw new RuntimeException('Select the accommodation for this person');
         $base = self::baseFor($conn, $m, $in);
         if (!$base) {
-            // ทีมยังไม่มีการจองประเภทนี้ → ผูกกับ slot ของทีม (ประเภทเดียวกันก่อน) เพื่อให้ระบบรู้ว่าเป็นของทีมไหน
             $st = $conn->prepare("SELECT s.id AS slot_id, sc.name AS category_name, st.sport_category_id AS category_id
                                   FROM slot s INNER JOIN stages st ON st.id = s.stage_id INNER JOIN sportcategory sc ON sc.id = st.sport_category_id
                                   WHERE s.team_id = ? ORDER BY st.start_date, s.id");
@@ -514,17 +433,13 @@ class HousingModel {
         return sprintf('Booked 1 person at %s from %s to %s%s%s — waiting for room confirmation', $acc['name'], $in, $out, $pay, $where);
     }
 
-    /**
-     * อนุมัติขออยู่ต่อ: วันกลับของ $member ถูกเลื่อนเป็น $until แล้ว (เรียกหลัง UPDATE)
-     * จองให้เฉพาะคืนท้ายที่ยังไม่มีที่พัก ที่โรงแรมที่แอดมินเลือก (จ่ายเอง)
-     */
+
     public static function extendAfterElimination(mysqli $conn, array $member, string $until, int $targetAccId = 0): string {
         $m = self::getMembers($conn, [(int)$member['team_id']])[(int)$member['id']] ?? $member;
         $m['date_out'] = $until;
         if (empty($m['date_in'])) {
             $base = self::lastBase($conn, $m);
             if (!$base) {
-                // ไม่มีการจองของทีมเลย → จองให้ตั้งแต่วันกลับเดิม (หรือ 1 คืนก่อนวันกลับใหม่) ถึงวันกลับใหม่
                 if ($targetAccId <= 0) throw new RuntimeException('Select the accommodation for this extended stay');
                 $from = (!empty($member['date_out']) && $member['date_out'] < $until) ? $member['date_out'] : self::addDays($until, -1);
                 return self::houseMember($conn, $m, $targetAccId, $from, $until, 1);
@@ -539,14 +454,12 @@ class HousingModel {
         return self::houseMember($conn, $m, $targetAccId, $tail[0], $tail[1], 1);
     }
 
-    /** ปักหมุดคนนี้ไว้กับการจองนี้ */
     public static function pin(mysqli $conn, int $memberId, ?int $slotDateId): void {
         $st = $conn->prepare("UPDATE members SET stay_slot_date_id = ? WHERE id = ?");
         $st->bind_param('ii', $slotDateId, $memberId);
         $st->execute(); $st->close();
     }
 
-    /** สร้างการจองเพิ่ม (ต่อท้าย / แยกโรงแรม) ของ slot นี้ — self_pay = 1 คือค่าที่พักเก็บจากทีม */
     public static function insertStay(mysqli $conn, int $accId, int $slotId, string $in, string $out, int $people, int $selfPay): int {
         $st = $conn->prepare("INSERT INTO slotdate (accommodation_id, checkin_date, checkout_date, realquantity_person, realquantity_room, slot_id, self_pay) VALUES (?, ?, ?, ?, 0, ?, ?)");
         $st->bind_param('issiii', $accId, $in, $out, $people, $slotId, $selfPay);
@@ -557,7 +470,6 @@ class HousingModel {
         return $id;
     }
 
-    /** การจองของทีมที่คนนี้ควรอยู่ตอนมาถึง (ประเภทเดียวกัน ครอบวันมาถึง) */
     public static function arrivalBooking(mysqli $conn, array $m): ?array {
         $first = null;
         foreach (self::getBookings($conn, ['team_id' => $m['team_id']]) as $b) {
@@ -568,12 +480,6 @@ class HousingModel {
         return $first;
     }
 
-    /**
-     * อนุมัติเพิ่มคน: จัดคนใหม่ให้พักที่โรงแรมที่แอดมินเลือก
-     * - เลือกโรงแรมเดียวกับการจองของทีมตอนมาถึง → พักกับทีม (เพิ่มจำนวนคนในการจองของทีมถ้าเต็ม)
-     *   คืนท้ายที่เลยการจองของทีมไป → จองแยกให้ที่โรงแรมเดียวกัน
-     * - เลือกโรงแรมอื่น หรือทีมไม่มีการจองช่วงนั้น → จองแยกให้ที่โรงแรมนั้นตลอดช่วงมา-กลับ
-     */
     public static function placeMember(mysqli $conn, array $m, int $accId): array {
         if ($accId <= 0) throw new RuntimeException('Select the accommodation for the new member');
         $selfPay = ($m['payment_status'] ?? 'quota') === 'selfPay' ? 1 : 0;
@@ -585,7 +491,6 @@ class HousingModel {
             $fresh = self::getMembers($conn, [(int)$m['team_id']])[(int)$m['id']] ?? $m;
             $tail = self::missingTail($conn, $fresh);
             if ($tail) {
-                // ทีมยังแข่งอยู่และคืนที่ขาดเลยการจองล่าสุดของทีม = รอการจองรอบถัดไป (ไม่จองแยก)
                 $mine = array_filter(self::getBookings($conn, ['team_id' => $m['team_id']]), fn($b) => self::eligible($fresh, $b));
                 $alive = (bool)array_filter($mine, fn($b) => $b['match_status'] !== 'lose');
                 $lastEnd = $mine ? max(array_column($mine, 'real_end')) : null;
@@ -598,14 +503,6 @@ class HousingModel {
         return array_merge($notes, self::growTeamBookings($conn, (int)$m['team_id']));
     }
 
-    // ------------------------------------------------------------------
-    // ข้อมูลประกอบการตัดสินใจในป๊อปอัปอนุมัติ (sec4)
-    // ------------------------------------------------------------------
-
-    /**
-     * ตัวเลือกโรงแรมพร้อมที่ว่าง: โรงแรมเดิมก่อน → โซนเดียวกัน (ว่างมากก่อน) → โซนอื่น
-     * $extraAtCurrent = เตียงว่างในการจองเดิมของทีม (นับเพิ่มให้โรงแรมเดิม)
-     */
     private static function hotelOptions(mysqli $conn, string $start, string $end, array $cur, int $slotId, int $extraAtCurrent = 0): array {
         $out = [];
         $hotels = $conn->query("SELECT a.id, a.name, a.capacity, a.zone_id, z.name AS zone_name FROM accommodation a INNER JOIN zone z ON z.id = a.zone_id")->fetch_all(MYSQLI_ASSOC);
@@ -625,10 +522,6 @@ class HousingModel {
         return $out;
     }
 
-    /**
-     * สรุปผลของคำร้องต่อที่พัก ก่อนกดอนุมัติ
-     * คืน ['lines' => ข้อความ, 'need_hotel' => ต้องเลือกโรงแรมไหม, 'hotels' => ตัวเลือกพร้อมที่ว่าง, 'default_hotel' => id, 'need' => คนที่ต้องการ]
-     */
     public static function preview(mysqli $conn, array $rf): array {
         $out = ['lines' => [], 'need_hotel' => false, 'hotels' => [], 'default_hotel' => 0, 'need' => 0];
         $st = $conn->prepare("SELECT t.id, s.people_count_quota AS quota,
@@ -659,7 +552,6 @@ class HousingModel {
             $out['lines'][] = sprintf('Currently staying at %s (%s) until %s · %s',
                 $last['acc_name'], $last['zone_name'], $last['real_end'],
                 $last['match_status'] === 'lose' ? 'eliminated' : ($last['match_status'] === 'win' ? 'won, waiting for next round' : 'still competing'));
-            // คืนท้ายที่ยังไม่มีที่พัก ถ้าวันกลับเลื่อนเป็นวันที่ขอ
             $hyp = $m;
             $hyp['date_out'] = $rf['date_out'];
             if (empty($hyp['date_in'])) $hyp['date_in'] = $last['checkin_date'];
@@ -681,7 +573,6 @@ class HousingModel {
         }
 
         if ($rf['type'] === 'add_member' || $rf['type'] === 'replace_member') {
-            // คนใหม่ (สมมติ) เพื่อดูว่าการจองไหนจะต้องเพิ่มคน
             $old = $rf['member_id'] ? ($members[(int)$rf['member_id']] ?? null) : null;
             $new = [
                 'id' => 0, 'team_id' => $team['id'], 'status' => 'active', 'gender' => $rf['gender'],
@@ -711,8 +602,6 @@ class HousingModel {
             }
             if (!$touched && $rf['type'] === 'replace_member') $out['lines'][] = 'The new member\'s dates do not overlap any team booking';
 
-            // คนมาเพิ่ม: แอดมินต้องเลือกโรงแรมเสมอ (โรงแรมของทีมขึ้นก่อน แล้วโรงแรมโซนเดียวกันพร้อมที่ว่าง)
-            //   ตัวเลขที่ว่างคิดตลอดช่วงมา-กลับของคนนี้ (เลือกโรงแรมอื่น = จองแยกให้ทั้งช่วง)
             if ($rf['type'] === 'add_member') {
                 $arr = self::arrivalBooking($conn, $new);
                 unset($members[0]);
