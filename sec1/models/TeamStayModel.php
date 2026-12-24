@@ -1,10 +1,4 @@
 <?php
-/**
- * TeamStayModel — หน้าให้ทีมกรอกรายชื่อผู้เข้าพัก
- * ทีมเลือกการจอง (โรงแรม + ช่วงวัน) ที่จัดไว้ให้ แล้วเลือกว่าใครพักที่นี่ วันมา-วันกลับเมื่อไร
- *   "พักที่นี่" → บันทึก date_in / date_out และปักหมุดคนนั้นไว้กับการจองนี้ (members.stay_slot_date_id)
- *   "ไม่มา"     → ล้างวันและหมุด (ไม่นับเป็นผู้เข้าพัก)
- */
 class TeamStayModel {
 
     public static function findTeam(mysqli $conn, int $countryId, int $sportId): ?array {
@@ -18,7 +12,6 @@ class TeamStayModel {
         return $row ?: null;
     }
 
-    /** ข้อมูลหน้า: ทีม, การจองทั้งหมดของทีม, การจองที่เลือก, สมาชิกพร้อมสถานะ */
     public static function load(int $countryId, int $sportId, int $slotDateId): array {
         $out = ['team' => null, 'bookings' => [], 'booking' => null, 'members' => []];
         if ($countryId <= 0 || $sportId <= 0) return $out;
@@ -54,16 +47,11 @@ class TeamStayModel {
                 $m['eligible'] = HousingModel::eligible($m, $b);
                 $out['members'][] = $m;
             }
-            // คนที่เป็นของประเภทนี้ขึ้นก่อน
             usort($out['members'], fn($x, $y) => [$y['here'], $y['eligible']] <=> [$x['here'], $x['eligible']]);
         }
         return $out;
     }
 
-    /**
-     * บันทึกรายชื่อ
-     * @param array $rows [member_id => ['mode' => 'here'|'none'|'', 'in' => Y-m-d, 'out' => Y-m-d]]
-     */
     public static function save(int $slotDateId, array $rows): array {
         $conn = sec1_db();
         try {
@@ -98,7 +86,6 @@ class TeamStayModel {
             }
             $upd->close();
 
-            // เทียบกับจำนวนที่จองไว้
             $r = HousingModel::roster($b, HousingModel::getMembers($conn, [$b['team_id']]));
             $conn->commit();
             $conn->close();
