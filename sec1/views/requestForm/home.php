@@ -245,7 +245,6 @@ function updateModalFields() {
     const type = document.getElementById('modalTypeSelect').value;
     const role = document.getElementById('modalRoleSelect').value;
 
-    // ซ่อนช่องพิเศษทั้งหมดก่อน
     document.getElementById('fieldSwitchMember').classList.add('hidden');
     document.getElementById('fieldAddDates').classList.add('hidden');
     document.getElementById('fieldExtendNewDate').classList.add('hidden');
@@ -276,13 +275,13 @@ function updateModalFields() {
     }
 }
 
-// โหลดรายชื่อ member ตามประเทศ+กีฬา (ต้องมี action=members ใน controller)
+// โหลดรายชื่อ member ตามประเทศ+กีฬา 
 async function loadMembers() {
     const country = document.getElementById('modalCountry').value;
     const sport   = document.getElementById('modalSport').value;
     const sel     = document.getElementById('memberSelect');
 
-    sel.length = 1; // เหลือแค่ option "select member"
+    sel.length = 1; 
     if (!country || !sport) return;
 
     try {
@@ -295,7 +294,7 @@ async function loadMembers() {
     }
 }
 
-// ช่องพิมพ์ค้นหาประเทศ: พิมพ์แล้วขึ้นเฉพาะประเทศที่ตรง (สูงสุด 8) กดเลือกแล้วใส่ id ลงช่องซ่อน
+// ช่องพิมพ์ค้นหาประเทศ: พิมพ์แล้วขึ้นเฉพาะประเทศที่ตรง 
 const COUNTRIES = <?= json_encode(array_map(fn($c) => ['id' => (int)$c['id'], 'name' => $c['name']], $filters['countries']), JSON_UNESCAPED_UNICODE) ?>;
 function countryPicker(textId, hiddenId, listId, onPick) {
     const text = document.getElementById(textId), hidden = document.getElementById(hiddenId), list = document.getElementById(listId);
@@ -329,7 +328,7 @@ function countryPicker(textId, hiddenId, listId, onPick) {
     function pick(c) { hidden.value = c.id; text.value = c.name; list.style.display = 'none'; if (onPick) onPick(c); }
 }
 countryPicker('modalCountryText', 'modalCountry', 'modalCountryList', () => loadMembers());
-// กรองตารางคำร้องตามสถานะ (ฝั่งหน้าเว็บ ไม่โหลดใหม่)
+// กรองตารางคำร้องตามสถานะ
 function filterStatus(k) {
     document.querySelectorAll('.req-row').forEach(tr => tr.style.display = (!k || tr.dataset.status === k) ? '' : 'none');
     document.querySelectorAll('.status-chip').forEach(b => {
